@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.16)
 project(liveserver)
 
+include(GNUInstallDirs)
+
 set(CMAKE_CXX_STANDARD 20)
 
 add_executable(liveserver
@@ -23,3 +25,7 @@ add_executable(liveserver
         src/liveserver/Config.h
 )
 target_include_directories(liveserver PRIVATE external src)
+
+install(TARGETS liveserver
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+)

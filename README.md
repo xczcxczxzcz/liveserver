@@ -11,6 +11,23 @@ cmake -S . -B build
 cmake --build build
 ```
 
+The compiled binary is created at `build/liveserver`.
+
+## Install
+
+Install to the default CMake prefix:
+
+```bash
+cmake --install build
+```
+
+On most Linux systems, the default prefix installs the binary to `/usr/local/bin`.
+If that location requires elevated permissions, run:
+
+```bash
+sudo cmake --install build
+```
+
 ## Usage
 
 Serve the current directory:

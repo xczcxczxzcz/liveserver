@@ -16,6 +16,7 @@
 #include <thread>
 #include <vector>
 
+#include "DirectoryListing.h"
 #include "Helpers.h"
 #include "Logger.h"
 #include "Request.h"
@@ -235,6 +236,21 @@ static bool isKeepAlive(const std::string& rawRequest) {
     return true;
 }
 
+struct ActiveConnectionGuard {
+    std::atomic<int>& activeConnections;
+    int clientFd;
+    bool& socketClosed;
+
+    ~ActiveConnectionGuard() {
+        if (!socketClosed) {
+            close(clientFd);
+            socketClosed = true;
+        }
+
+        activeConnections.fetch_sub(1, std::memory_order_relaxed);
+    }
+};
+
 std::string joinMethods(const std::set<liveserver::Method>& methods) {
     std::string result;
 
@@ -293,16 +309,7 @@ void liveserver::Server::handleClient(int client_fd) {
         socketClosed = true;
     };
 
-    struct ActiveConnectionGuard {
-        std::atomic<int>& activeConnections;
-        decltype(closeSocket)& closeSocketRef;
-
-        ~ActiveConnectionGuard() {
-            closeSocketRef();
-            activeConnections.fetch_sub(1, std::memory_order_relaxed);
-        }
-    };
-    ActiveConnectionGuard guard{activeConnections, closeSocket};
+    ActiveConnectionGuard guard{activeConnections, client_fd, socketClosed};
 
     auto sendErrorAndClose = [&](int status, const std::string& message) {
         requestLog(client_fd, "Sending error: \"" + message + "\" with status: " + std::to_string(status) + " and closing connection.");
@@ -506,10 +513,29 @@ void liveserver::Server::handleClient(int client_fd) {
             } else if (!response.isFinalized()) {
                 bool fileFound = false;
                 std::string requestPath = request.getPath();
+                const std::string decodedRequestPath = Helpers::urlDecode(requestPath);
 
-                if (requestPath.find("..") == std::string::npos) {
+                if (decodedRequestPath.find("..") == std::string::npos) {
                     for (const auto& dir : staticDirectories) {
-                        fs::path filePath = requestPath == "/" ? dir / "index.html" : dir / requestPath.substr(1);
+                        fs::path filePath = decodedRequestPath == "/" ? dir : dir / decodedRequestPath.substr(1);
+                        fs::path indexPath = filePath / "index.html";
+
+                        if (fs::exists(filePath) && fs::is_directory(filePath) && isWithinDirectory(dir, filePath)) {
+                            if (fs::exists(indexPath) && fs::is_regular_file(indexPath) && isWithinDirectory(dir, indexPath)) {
+                                filePath = indexPath;
+                            } else {
+                                std::string content = DirectoryListing::render(filePath, requestPath);
+
+                                if (config.liveReload)
+                                    content += liveReloadScript(config.liveReloadPath);
+
+                                response.setStatus(200);
+                                response.setHeader("Content-Type", "text/html; charset=utf-8");
+                                response.send(content);
+                                fileFound = true;
+                                break;
+                            }
+                        }
 
                         if (fs::exists(filePath) && fs::is_regular_file(filePath) && isWithinDirectory(dir, filePath)) {
                             std::ifstream file(filePath, std::ios::binary);
@@ -523,6 +549,7 @@ void liveserver::Server::handleClient(int client_fd) {
 
                                 response.setStatus(200);
                                 response.setHeader("Content-Type", mimeType);
+                                response.setHeader("Content-Disposition", Helpers::contentDispositionForFile(filePath.filename().string()));
                                 response.send(content);
                                 fileFound = true;
                                 break;

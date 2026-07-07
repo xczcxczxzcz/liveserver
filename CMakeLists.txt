@@ -9,6 +9,8 @@ add_executable(liveserver
         src/main.cpp
         src/liveserver/Logger.cpp
         src/liveserver/Logger.h
+        src/liveserver/DirectoryListing.cpp
+        src/liveserver/DirectoryListing.h
         src/liveserver/WebSocket.cpp
         src/liveserver/WebSocket.h
         src/liveserver/Server.cpp

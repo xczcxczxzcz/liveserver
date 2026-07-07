@@ -229,10 +229,7 @@ void liveserver::Response::sendFile(const fs::path& path, bool shouldDownload, c
     std::string mimeType = Helpers::getMimeType(path.filename().string());
     setHeader("Content-Type", mimeType);
 
-    if (shouldDownload)
-        setHeader("Content-Disposition", "attachment; filename=\"" + realFileName + "\"");
-    else
-        setHeader("Content-Disposition", "inline; filename=\"" + realFileName + "\"");
+    setHeader("Content-Disposition", Helpers::contentDispositionForFile(realFileName, shouldDownload));
 
     bool isHEADFallback = false;
     if (request)

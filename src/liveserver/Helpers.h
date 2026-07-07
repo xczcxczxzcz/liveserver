@@ -7,11 +7,63 @@
 #define LIVESERVER_HELPERS_H
 
 #include <string>
+#include <string_view>
 #include <sstream>
 #include <vector>
 #include <algorithm>
+#include <cctype>
+#include <unordered_map>
 
 namespace liveserver::Helpers {
+    inline std::string extensionForPath(const std::string& path) {
+        const auto dot = path.rfind('.');
+        if (dot == std::string::npos)
+            return "";
+
+        std::string ext = path.substr(dot);
+        std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) {
+            return static_cast<char>(std::tolower(c));
+        });
+        return ext;
+    }
+
+    inline bool shouldDownloadFile(const std::string& path) {
+        static const std::unordered_map<std::string_view, bool> downloadExtensions = {
+            { ".zip", true },
+            { ".tar", true },
+            { ".gz",  true },
+            { ".7z",  true },
+            { ".rar", true },
+            { ".exe", true },
+            { ".bin", true },
+        };
+
+        const std::string ext = extensionForPath(path);
+        return downloadExtensions.find(std::string_view{ext}) != downloadExtensions.end();
+    }
+
+    inline std::string quoteHeaderValue(const std::string& value) {
+        std::string quoted;
+        quoted.reserve(value.size());
+
+        for (const char c : value) {
+            if (c == '"' || c == '\\')
+                quoted.push_back('\\');
+
+            quoted.push_back(c);
+        }
+
+        return quoted;
+    }
+
+    inline std::string contentDispositionForFile(const std::string& fileName, const bool forceDownload = false) {
+        const std::string disposition = forceDownload || shouldDownloadFile(fileName)
+            ? "attachment"
+            : "inline";
+
+        return disposition + "; filename=\"" + quoteHeaderValue(fileName) + "\"";
+    }
+
     inline std::string getMimeType(const std::string& path)
     {
         static const std::unordered_map<std::string_view, std::string_view> mimeTypes = {
@@ -65,14 +117,12 @@ namespace liveserver::Helpers {
             { ".bin", "application/octet-stream" },
         };
 
-        if (const auto dot = path.rfind('.'); dot != std::string::npos)
-        {
-            const std::string_view ext{ path.data() + dot, path.size() - dot };
-            if (const auto it = mimeTypes.find(ext); it != mimeTypes.end())
+        const std::string ext = extensionForPath(path);
+        if (!ext.empty())
+            if (const auto it = mimeTypes.find(std::string_view{ext}); it != mimeTypes.end())
                 return std::string{ it->second };
-        }
 
-        return "application/octet-stream";
+        return "text/plain";
     }
 
     inline std::vector<std::string> splitPath(const std::string& path) {

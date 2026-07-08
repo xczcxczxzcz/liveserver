@@ -6,11 +6,14 @@
 #include "Server.h"
 
 #include <array>
+#include <arpa/inet.h>
 #include <cerrno>
 #include <csignal>
 #include <cstdint>
+#include <cstdlib>
 #include <iostream>
 #include <fstream>
+#include <optional>
 #include <set>
 #include <string_view>
 #include <thread>
@@ -18,6 +21,7 @@
 
 #include "DirectoryListing.h"
 #include "Helpers.h"
+#include "LiveReloadClient.h"
 #include "Logger.h"
 #include "Request.h"
 
@@ -208,10 +212,6 @@ static bool isWithinDirectory(const fs::path& root, const fs::path& target) {
     return true;
 }
 
-static std::string liveReloadScript(const std::string& path) {
-    return "\n<script>(()=>{let s;const c=()=>{s=new WebSocket(`ws://${location.host}" + path + "`);s.onmessage=(e)=>{if(e.data==='reload')location.reload();};s.onclose=()=>setTimeout(c,500);};c();})();</script>\n";
-}
-
 static std::string findHeader(const std::string& raw, const std::string& headerName) {
     std::string lowerRaw = liveserver::Helpers::toLower(raw);
     const std::string lowerName = liveserver::Helpers::toLower(headerName);
@@ -288,6 +288,36 @@ void handleOptions(const liveserver::Request& request, liveserver::Response& res
     response.send("");
 }
 
+static std::optional<in_addr_t> ipv4AddressForHost(const std::string& host) {
+    if (host.empty() || host == "0.0.0.0" || host == "*")
+        return INADDR_ANY;
+
+    if (host == "localhost")
+        return htonl(INADDR_LOOPBACK);
+
+    in_addr address{};
+    if (inet_pton(AF_INET, host.c_str(), &address) == 1)
+        return address.s_addr;
+
+    return std::nullopt;
+}
+
+static std::string displayHostForUrl(const std::string& host) {
+    if (host.empty() || host == "0.0.0.0" || host == "*")
+        return "localhost";
+
+    return host;
+}
+
+static void openBrowser(const std::string& url) {
+    const pid_t pid = fork();
+    if (pid != 0)
+        return;
+
+    execlp("xdg-open", "xdg-open", url.c_str(), static_cast<char*>(nullptr));
+    _exit(127);
+}
+
 void liveserver::Server::shutdownSignalHandler(int) {
     requestGlobalShutdown();
 }
@@ -328,7 +358,7 @@ void liveserver::Server::handleClient(int client_fd) {
     std::string pendingData;
     pendingData.reserve(config.requestChunkSize);
     while (keepAlive && !stopRequested.load()) {
-        char buffer[config.requestChunkSize];
+        std::vector<char> buffer(config.requestChunkSize);
         std::string rawRequest;
 
         while (true) {
@@ -357,7 +387,7 @@ void liveserver::Server::handleClient(int client_fd) {
                 }
             }
 
-            int bytes_read = recv(client_fd, buffer, sizeof(buffer), 0);
+            int bytes_read = recv(client_fd, buffer.data(), buffer.size(), 0);
 
             if (bytes_read < 0) {
                 if (errno == EAGAIN || errno == EWOULDBLOCK)
@@ -377,7 +407,7 @@ void liveserver::Server::handleClient(int client_fd) {
                 return;
             }
 
-            pendingData.append(buffer, bytes_read);
+            pendingData.append(buffer.data(), bytes_read);
 
             if (pendingData.size() > config.maxRequestSize) {
                 sendErrorAndClose(413, "Payload Too Large");
@@ -514,6 +544,24 @@ void liveserver::Server::handleClient(int client_fd) {
                 bool fileFound = false;
                 std::string requestPath = request.getPath();
                 const std::string decodedRequestPath = Helpers::urlDecode(requestPath);
+                auto sendStaticFile = [&](const fs::path& filePath) {
+                    std::ifstream file(filePath, std::ios::binary);
+                    if (!file)
+                        return false;
+
+                    std::string content((std::istreambuf_iterator<char>(file)),
+                                        std::istreambuf_iterator<char>());
+
+                    const std::string mimeType = Helpers::getMimeType(filePath.string());
+                    if (config.liveReload && mimeType == "text/html")
+                        content = LiveReloadClient::inject(std::move(content), config.liveReloadPath);
+
+                    response.setStatus(200);
+                    response.setHeader("Content-Type", mimeType);
+                    response.setHeader("Content-Disposition", Helpers::contentDispositionForFile(filePath.filename().string()));
+                    response.send(content);
+                    return true;
+                };
 
                 if (decodedRequestPath.find("..") == std::string::npos) {
                     for (const auto& dir : staticDirectories) {
@@ -527,7 +575,7 @@ void liveserver::Server::handleClient(int client_fd) {
                                 std::string content = DirectoryListing::render(filePath, requestPath);
 
                                 if (config.liveReload)
-                                    content += liveReloadScript(config.liveReloadPath);
+                                    content = LiveReloadClient::inject(std::move(content), config.liveReloadPath);
 
                                 response.setStatus(200);
                                 response.setHeader("Content-Type", "text/html; charset=utf-8");
@@ -538,21 +586,21 @@ void liveserver::Server::handleClient(int client_fd) {
                         }
 
                         if (fs::exists(filePath) && fs::is_regular_file(filePath) && isWithinDirectory(dir, filePath)) {
-                            std::ifstream file(filePath, std::ios::binary);
-                            if (file) {
-                                std::string content((std::istreambuf_iterator<char>(file)),
-                                                    std::istreambuf_iterator<char>());
-
-                                const std::string mimeType = Helpers::getMimeType(filePath.string());
-                                if (config.liveReload && mimeType == "text/html")
-                                    content += liveReloadScript(config.liveReloadPath);
-
-                                response.setStatus(200);
-                                response.setHeader("Content-Type", mimeType);
-                                response.setHeader("Content-Disposition", Helpers::contentDispositionForFile(filePath.filename().string()));
-                                response.send(content);
+                            if (sendStaticFile(filePath)) {
                                 fileFound = true;
                                 break;
+                            }
+                        }
+                    }
+
+                    if (!fileFound && config.spaFallback && request.getMethod() == GET) {
+                        for (const auto& dir : staticDirectories) {
+                            const fs::path indexPath = dir / "index.html";
+                            if (fs::exists(indexPath) && fs::is_regular_file(indexPath) && isWithinDirectory(dir, indexPath)) {
+                                if (sendStaticFile(indexPath)) {
+                                    fileFound = true;
+                                    break;
+                                }
                             }
                         }
                     }
@@ -604,10 +652,17 @@ void liveserver::Server::start() {
 
     int selectedPort = config.port;
     bool bound = false;
+    const std::optional<in_addr_t> bindAddress = ipv4AddressForHost(config.host);
+    if (!bindAddress) {
+        Logger::error("Invalid host: " + config.host);
+        close(server_fd);
+        return;
+    }
+
     for (int attempts = 0; attempts < 100; ++attempts) {
         sockaddr_in address{};
         address.sin_family = AF_INET;
-        address.sin_addr.s_addr = INADDR_ANY;
+        address.sin_addr.s_addr = *bindAddress;
         address.sin_port = htons(selectedPort);
 
         if (bind(server_fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) == 0) {
@@ -636,7 +691,11 @@ void liveserver::Server::start() {
 
     threadPool = std::make_unique<ThreadPool>(config.maxThreads);
     started = true;
-    Logger::success("Serving on http://localhost:" + std::to_string(config.port));
+    const std::string url = "http://" + displayHostForUrl(config.host) + ":" + std::to_string(config.port);
+    Logger::success("Serving on " + url);
+
+    if (config.openBrowser)
+        openBrowser(url);
 
     while (!stopRequested.load()) {
         if (globalShutdownRequested.load()) {

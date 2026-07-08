@@ -56,7 +56,7 @@ namespace liveserver {
 
         Config config;
     public:
-        Server(const Config& config) : config(config), server_fd(-1) {
+        Server(const Config& config) : server_fd(-1), config(config) {
             std::lock_guard lock(registryMutex);
             registry.push_back(this);
         }

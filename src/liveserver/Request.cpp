@@ -110,7 +110,6 @@ namespace liveserver {
 
         const std::string& methodStr = firstLineSplit[0];
         const std::string& fullPath = firstLineSplit[1];
-        const std::string& httpVersion = firstLineSplit[2];
 
         std::string path;
         std::unordered_map<std::string, std::string> queryParams;

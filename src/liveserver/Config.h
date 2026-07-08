@@ -7,6 +7,7 @@
 #define LIVESERVER_CONFIG_H
 
 #include <cstring>
+#include <string>
 
 namespace liveserver {
     struct Config {
@@ -19,9 +20,12 @@ namespace liveserver {
         size_t maxThreads = 16;
 
         int port = 3000;
+        std::string host = "127.0.0.1";
         bool autoSelectPort = true;
         bool liveReload = false;
         std::string liveReloadPath = "/__liveserver";
+        bool spaFallback = false;
+        bool openBrowser = false;
         bool requestLogging = true;
         bool verboseLogging = false;
         bool sendExceptions = false;

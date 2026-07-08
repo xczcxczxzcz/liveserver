@@ -45,7 +45,7 @@ namespace liveserver {
     public:
         Response();
         Response(const int statusCode, KVList headers, std::string rawBody) :
-        statusCode(statusCode), headers(std::move(headers)), rawBody(std::move(rawBody)) {};
+        statusCode(statusCode), rawBody(std::move(rawBody)), headers(std::move(headers)) {};
 
         void setRelatedRequest(Request* _request) { request = _request; }
 

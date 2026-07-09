@@ -7,9 +7,12 @@
 #define LIVESERVER_CONFIG_H
 
 #include <string>
+#include <filesystem>
+#include <vector>
+namespace fs = std::filesystem;
 
 namespace liveserver {
-    struct Config {
+    struct ServerConfig {
         size_t requestChunkSize = 4069;
         size_t responseChunkSize = 4096;
         size_t maxRequestSize = 8 * 1024 * 1024; // 8MB
@@ -29,6 +32,23 @@ namespace liveserver {
         bool verboseLogging = false;
         bool sendExceptions = false;
     };
+
+    struct UserConfig {
+        fs::path root = fs::current_path();
+        int port = 3000;
+        std::string host = "127.0.0.1";
+        bool autoPort = true;
+        bool logging = true;
+        bool verbose = false;
+        bool colors = true;
+        bool liveReload = true;
+        bool spaFallback = false;
+        bool openBrowser = false;
+        int pollMs = 250;
+        std::vector<std::string> ignoreGlobs{".git", ".git/**", "node_modules", "node_modules/**"};
+    };
+
+    UserConfig loadUserConfigFromFile(const fs::path& path);
 }
 
 #endif //LIVESERVER_CONFIG_H

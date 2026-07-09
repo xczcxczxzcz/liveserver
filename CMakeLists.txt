@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(liveserver VERSION 0.1.2 LANGUAGES CXX)
+project(liveserver VERSION 0.1.3 LANGUAGES CXX)
 
 include(GNUInstallDirs)
 
@@ -28,6 +28,7 @@ add_executable(liveserver
         external/minjson.hpp
         src/liveserver/ThreadPool.h
         src/liveserver/Config.h
+        src/liveserver/Config.cpp
 )
 target_include_directories(liveserver PRIVATE external src)
 

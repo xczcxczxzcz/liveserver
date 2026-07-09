@@ -65,6 +65,7 @@ Usage: liveserver [directory] [options]
 Options:
   --port <port>          Preferred port (default: 3000)
   --host <addr>          Bind host (default: 127.0.0.1)
+  --config <path>        The path to load the liveserver config from
   --strict-port          Fail if --port is unavailable
   --open                 Open the served URL in the default browser
   --spa                  Fallback unknown paths to index.html
@@ -76,6 +77,26 @@ Options:
   --poll <ms>            File watch poll interval (default: 250)
   --version              Show version
   --help                 Show help
+```
+
+## Config
+
+liveserver tries to load liveserver.json from the current directory. You can also pass a custom config path with --config.
+
+`liveserver --config ./server.json`
+
+CLI options override values from the config file.
+Example liveserver.json:
+```json
+{
+    "root": "./dist",
+    "port": 5173,
+    "host": "0.0.0.0",
+    "openBrowser": true,
+    "spaFallback": true,
+    "pollMs": 250,
+    "ignore": [".cache", "node_modules"]
+}
 ```
 
 ## License

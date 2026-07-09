@@ -18,23 +18,7 @@
 #include <vector>
 
 namespace fs = std::filesystem;
-
-constexpr std::string_view version = "0.1.2";
-
-struct CliOptions {
-    fs::path root = fs::current_path();
-    int port = 3000;
-    std::string host = "127.0.0.1";
-    bool autoPort = true;
-    bool logging = true;
-    bool verbose = false;
-    bool colors = true;
-    bool liveReload = true;
-    bool spaFallback = false;
-    bool openBrowser = false;
-    int pollMs = 250;
-    std::vector<std::string> ignoreGlobs{".git", ".git/**", "node_modules", "node_modules/**"};
-};
+constexpr std::string_view version = "0.1.3";
 
 struct FileState {
     fs::file_time_type modifiedAt;
@@ -47,6 +31,7 @@ void printHelp() {
         << "Options:\n"
         << "  --port <port>          Preferred port (default: 3000)\n"
         << "  --host <addr>          Bind host (default: 127.0.0.1)\n"
+        << "  --config <path>        The path to load the liveserver config from\n"
         << "  --strict-port          Fail if --port is unavailable\n"
         << "  --open                 Open the served URL in the default browser\n"
         << "  --spa                  Fallback unknown paths to index.html\n"
@@ -72,85 +57,113 @@ int parseInt(const std::string& value, const std::string& option) {
     }
 }
 
-CliOptions parseArgs(const int argc, char** argv) {
-    CliOptions options;
-
-    for (int i = 1; i < argc; ++i) {
+liveserver::UserConfig parseArgs(const int argc, char** argv, liveserver::UserConfig options)
+{
+    for (int i = 1; i < argc; ++i)
+    {
         const std::string arg = argv[i];
 
-        if (arg == "--help" || arg == "-h") {
+        if (arg == "--help" || arg == "-h")
+        {
             printHelp();
             std::exit(0);
         }
 
-        if (arg == "--port" || arg == "-p") {
+        if (arg == "--config")
+        {
             if (i + 1 >= argc)
-                throw std::runtime_error("--port requires a value");
-            options.port = parseInt(argv[++i], "--port");
-            if (options.port <= 0 || options.port > 65535)
-                throw std::runtime_error("--port must be between 1 and 65535");
+                throw std::runtime_error("--config requires a value");
+
+            ++i;
             continue;
         }
 
-        if (arg == "--host") {
+        if (arg == "--port" || arg == "-p")
+        {
+            if (i + 1 >= argc)
+                throw std::runtime_error("--port requires a value");
+
+            options.port = parseInt(argv[++i], "--port");
+
+            if (options.port <= 0 || options.port > 65535)
+                throw std::runtime_error("--port must be between 1 and 65535");
+
+            continue;
+        }
+
+        if (arg == "--host")
+        {
             if (i + 1 >= argc)
                 throw std::runtime_error("--host requires a value");
+
             options.host = argv[++i];
             continue;
         }
 
-        if (arg == "--strict-port") {
+        if (arg == "--strict-port")
+        {
             options.autoPort = false;
             continue;
         }
 
-        if (arg == "--open") {
+        if (arg == "--open")
+        {
             options.openBrowser = true;
             continue;
         }
 
-        if (arg == "--spa") {
+        if (arg == "--spa")
+        {
             options.spaFallback = true;
             continue;
         }
 
-        if (arg == "--ignore") {
+        if (arg == "--ignore")
+        {
             if (i + 1 >= argc)
                 throw std::runtime_error("--ignore requires a value");
+
             options.ignoreGlobs.emplace_back(argv[++i]);
             continue;
         }
 
-        if (arg == "--version" || arg == "-v") {
+        if (arg == "--version" || arg == "-v")
+        {
             std::cout << "liveserver " << version << "\n";
             std::exit(0);
         }
 
-        if (arg == "--disable-logging" || arg == "--quiet") {
+        if (arg == "--disable-logging" || arg == "--quiet")
+        {
             options.logging = false;
             continue;
         }
 
-        if (arg == "--verbose") {
+        if (arg == "--verbose")
+        {
             options.verbose = true;
             continue;
         }
 
-        if (arg == "--no-color") {
+        if (arg == "--no-color")
+        {
             options.colors = false;
             continue;
         }
 
-        if (arg == "--no-live-reload") {
+        if (arg == "--no-live-reload")
+        {
             options.liveReload = false;
             continue;
         }
 
-        if (arg == "--poll") {
+        if (arg == "--poll")
+        {
             if (i + 1 >= argc)
                 throw std::runtime_error("--poll requires a value");
 
             options.pollMs = parseInt(argv[++i], "--poll");
+
             if (options.pollMs < 50)
                 throw std::runtime_error("--poll must be bigger than 50ms");
 
@@ -164,10 +177,45 @@ CliOptions parseArgs(const int argc, char** argv) {
     }
 
     options.root = fs::weakly_canonical(options.root);
+
     if (!fs::exists(options.root) || !fs::is_directory(options.root))
         throw std::runtime_error("Directory does not exist: " + options.root.string());
 
     return options;
+}
+
+std::optional<fs::path> findConfigPath(const int argc, char** argv)
+{
+    for (int i = 1; i < argc; ++i)
+    {
+        const std::string arg = argv[i];
+        if (arg != "--config")
+            continue;
+
+        if (i + 1 >= argc)
+            throw std::runtime_error("--config requires a value");
+
+        return argv[i + 1];
+    }
+
+    return std::nullopt;
+}
+
+liveserver::UserConfig loadConfigLayer(const std::optional<fs::path>& configPath)
+{
+    if (configPath)
+    {
+        if (!fs::exists(*configPath))
+            throw std::runtime_error("Config file does not exist: " + configPath->string());
+
+        return liveserver::loadUserConfigFromFile(*configPath);
+    }
+
+    const fs::path defaultPath = "liveserver.json";
+    if (!fs::exists(defaultPath))
+        return {};
+
+    return liveserver::loadUserConfigFromFile(defaultPath);
 }
 
 std::string normalizePathForGlob(std::string path) {
@@ -201,7 +249,7 @@ bool isIgnoredPath(const fs::path& root, const fs::path& path, const std::vector
 
 std::string requestPathForFile(const fs::path& root, const fs::path& path) {
     std::error_code ec;
-    fs::path relative = fs::relative(path, root, ec);
+    const fs::path relative = fs::relative(path, root, ec);
     if (ec)
         return "/" + path.filename().string();
 
@@ -296,37 +344,41 @@ bool hasChanged(
 }
 
 int main(const int argc, char** argv) {
-    CliOptions cli;
+    liveserver::UserConfig userConfig;
     try {
-        cli = parseArgs(argc, argv);
-    } catch (const std::exception& e) {
+        const auto configPath = findConfigPath(argc, argv);
+
+        userConfig = loadConfigLayer(configPath);
+        userConfig = parseArgs(argc, argv, userConfig);
+    }
+    catch (const std::exception& e) {
         liveserver::Logger::error(e.what());
         printHelp();
         return 1;
     }
 
-    liveserver::Logger::setEnabled(cli.logging);
-    liveserver::Logger::setColors(cli.colors);
+    liveserver::Logger::setEnabled(userConfig.logging);
+    liveserver::Logger::setColors(userConfig.colors);
 
-    liveserver::Config config;
-    config.port = cli.port;
-    config.host = cli.host;
-    config.autoSelectPort = cli.autoPort;
-    config.requestLogging = cli.logging;
-    config.verboseLogging = cli.verbose;
-    config.liveReload = cli.liveReload;
-    config.spaFallback = cli.spaFallback;
-    config.openBrowser = cli.openBrowser;
+    liveserver::ServerConfig config;
+    config.port = userConfig.port;
+    config.host = userConfig.host;
+    config.autoSelectPort = userConfig.autoPort;
+    config.requestLogging = userConfig.logging;
+    config.verboseLogging = userConfig.verbose;
+    config.liveReload = userConfig.liveReload;
+    config.spaFallback = userConfig.spaFallback;
+    config.openBrowser = userConfig.openBrowser;
     config.sendExceptions = true;
 
     liveserver::Server server{config};
-    server.addStaticDirectory(cli.root);
+    server.addStaticDirectory(userConfig.root);
 
     std::mutex clientsMutex;
     std::set<liveserver::WebSocket*> clients;
-    std::atomic<bool> running{true};
+    std::atomic running{true};
 
-    if (cli.liveReload) {
+    if (userConfig.liveReload) {
         server.addWebSocket(config.liveReloadPath, [&](liveserver::WebSocket& socket) {
             {
                 std::lock_guard lock(clientsMutex);
@@ -345,23 +397,23 @@ int main(const int argc, char** argv) {
     }
 
     std::thread watcher;
-    if (cli.liveReload) {
+    if (userConfig.liveReload) {
         watcher = std::thread([&]() {
-            auto previous = snapshotFiles(cli.root, cli.ignoreGlobs);
-            liveserver::Logger::info("Watching " + cli.root.string());
+            auto previous = snapshotFiles(userConfig.root, userConfig.ignoreGlobs);
+            liveserver::Logger::info("Watching " + userConfig.root.string());
 
             while (running.load()) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(cli.pollMs));
+                std::this_thread::sleep_for(std::chrono::milliseconds(userConfig.pollMs));
 
                 std::string changedPath;
-                auto current = snapshotFiles(cli.root, cli.ignoreGlobs);
+                auto current = snapshotFiles(userConfig.root, userConfig.ignoreGlobs);
                 if (!hasChanged(previous, current, changedPath)) {
                     previous = std::move(current);
                     continue;
                 }
 
                 previous = std::move(current);
-                const std::string requestPath = changedPath.empty() ? "" : requestPathForFile(cli.root, changedPath);
+                const std::string requestPath = changedPath.empty() ? "" : requestPathForFile(userConfig.root, changedPath);
                 const std::string message = R"({"type":"change","path":")" + jsonEscape(requestPath) + "\"}";
                 liveserver::Logger::reload("Change detected: " + (requestPath.empty() ? "file tree" : requestPath));
 

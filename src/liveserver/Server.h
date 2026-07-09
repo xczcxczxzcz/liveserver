@@ -54,9 +54,9 @@ namespace liveserver {
         void closeActiveWebSockets();
         void requestLog(int client, const std::string& message) const;
 
-        Config config;
+        ServerConfig config;
     public:
-        Server(const Config& config) : server_fd(-1), config(config) {
+        Server(const ServerConfig& config) : server_fd(-1), config(config) {
             std::lock_guard lock(registryMutex);
             registry.push_back(this);
         }
@@ -74,7 +74,7 @@ namespace liveserver {
         void addMiddleware(const MiddlewareFunc& middleware);
         void addStaticDirectory(const fs::path& directory);
 
-        [[nodiscard]] Config getConfig() const { return config; }
+        [[nodiscard]] ServerConfig getConfig() const { return config; }
         [[nodiscard]] int getPort() const { return config.port; }
         void start();
         void startNonBlocking();

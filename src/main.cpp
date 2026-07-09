@@ -314,14 +314,16 @@ bool hasChanged(
     std::string& changedPath
 ) {
     if (before.size() != after.size()) {
-        for (const auto& path : after | std::views::keys) {
+        for (const auto& entry : after) {
+            const auto& path = entry.first;
             if (!before.contains(path)) {
                 changedPath = path;
                 return true;
             }
         }
 
-        for (const auto& path : before | std::views::keys) {
+        for (const auto& entry : before) {
+            const auto& path = entry.first;
             if (!after.contains(path)) {
                 changedPath = path;
                 return true;

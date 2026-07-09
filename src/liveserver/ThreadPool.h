@@ -45,7 +45,10 @@ namespace liveserver {
                             task = std::move(taskQueue.front());
                             taskQueue.pop();
                         }
-                        task();
+                        try {
+                            task();
+                        } catch (...) {
+                        }
                     }
                 });
             }

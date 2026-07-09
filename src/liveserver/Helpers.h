@@ -21,7 +21,7 @@ namespace liveserver::Helpers {
             return "";
 
         std::string ext = path.substr(dot);
-        std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) {
+        std::ranges::transform(ext, ext.begin(), [](const unsigned char c) {
             return static_cast<char>(std::tolower(c));
         });
         return ext;
@@ -137,20 +137,20 @@ namespace liveserver::Helpers {
     inline std::string toLower(const std::string& str)
     {
         std::string result = str;
-        std::transform(result.begin(), result.end(), result.begin(),
-            [](unsigned char c)
-            {
-                return static_cast<char>(std::tolower(c));
-            });
+        std::ranges::transform(result, result.begin(),
+           [](const unsigned char c)
+           {
+               return static_cast<char>(std::tolower(c));
+           });
         return result;
     }
 
     inline bool matchRoute(const std::string& pattern, const std::string& path, std::unordered_map<std::string, std::string>& params)
     {
-        std::string lowerPattern = toLower(pattern);
+        const std::string lowerPattern = toLower(pattern);
 
-        std::vector<std::string> patternParts = splitPath(lowerPattern);
-        std::vector<std::string> pathParts = splitPath(path); // keep original case here
+        const std::vector<std::string> patternParts = splitPath(lowerPattern);
+        const std::vector<std::string> pathParts = splitPath(path); // keep original case here
 
         if (patternParts.size() != pathParts.size()) return false;
 

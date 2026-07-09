@@ -6,7 +6,6 @@
 #ifndef LIVESERVER_CONFIG_H
 #define LIVESERVER_CONFIG_H
 
-#include <cstring>
 #include <string>
 
 namespace liveserver {

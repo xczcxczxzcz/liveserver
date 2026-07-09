@@ -4,11 +4,10 @@
 //
 
 #include "DirectoryListing.h"
+#include "Helpers.h"
 
 #include <algorithm>
 #include <vector>
-
-#include "Helpers.h"
 
 namespace {
     std::string htmlEscape(const std::string& value) {

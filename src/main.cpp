@@ -9,6 +9,7 @@
 #include <fnmatch.h>
 #include <iostream>
 #include <mutex>
+#include <ranges>
 #include <set>
 #include <sstream>
 #include <string>
@@ -265,14 +266,14 @@ bool hasChanged(
     std::string& changedPath
 ) {
     if (before.size() != after.size()) {
-        for (const auto& [path, state] : after) {
+        for (const auto& path : after | std::views::keys) {
             if (!before.contains(path)) {
                 changedPath = path;
                 return true;
             }
         }
 
-        for (const auto& [path, state] : before) {
+        for (const auto& path : before | std::views::keys) {
             if (!after.contains(path)) {
                 changedPath = path;
                 return true;
@@ -361,7 +362,7 @@ int main(const int argc, char** argv) {
 
                 previous = std::move(current);
                 const std::string requestPath = changedPath.empty() ? "" : requestPathForFile(cli.root, changedPath);
-                const std::string message = "{\"type\":\"change\",\"path\":\"" + jsonEscape(requestPath) + "\"}";
+                const std::string message = R"({"type":"change","path":")" + jsonEscape(requestPath) + "\"}";
                 liveserver::Logger::reload("Change detected: " + (requestPath.empty() ? "file tree" : requestPath));
 
                 std::lock_guard lock(clientsMutex);

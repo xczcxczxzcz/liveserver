@@ -4,7 +4,6 @@
 //
 
 #include "LiveReloadClient.h"
-
 #include "Helpers.h"
 
 std::string liveserver::LiveReloadClient::script(const std::string& path) {

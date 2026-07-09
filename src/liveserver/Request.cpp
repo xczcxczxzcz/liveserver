@@ -4,13 +4,10 @@
 //
 
 #include "Request.h"
-
-#include <iostream>
-#include <vector>
-
 #include "Helpers.h"
 #include "Response.h"
 
+#include <vector>
 #include <arpa/inet.h>
 #include <sys/socket.h>
 
@@ -155,8 +152,7 @@ namespace liveserver {
         }
 
         size_t contentLength = 0;
-        auto it = headerMap.find("Content-Length");
-        if (it != headerMap.end()) {
+        if (auto it = headerMap.find("Content-Length"); it != headerMap.end()) {
             contentLength = std::stoul(it->second);
         }
 

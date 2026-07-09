@@ -9,8 +9,6 @@
 #include <arpa/inet.h>
 #include <cerrno>
 #include <csignal>
-#include <cstdint>
-#include <cstdlib>
 #include <iostream>
 #include <fstream>
 #include <optional>
@@ -158,11 +156,11 @@ static std::array<uint8_t, 20> sha1(const std::string& input) {
 }
 
 static std::string base64Encode(const std::array<uint8_t, 20>& data) {
-    constexpr char table[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     std::string output;
     output.reserve(((data.size() + 2) / 3) * 4);
 
     for (size_t i = 0; i < data.size(); i += 3) {
+        constexpr char table[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
         const uint32_t octetA = data[i];
         const uint32_t octetB = i + 1 < data.size() ? data[i + 1] : 0;
         const uint32_t octetC = i + 2 < data.size() ? data[i + 2] : 0;
@@ -310,8 +308,7 @@ static std::string displayHostForUrl(const std::string& host) {
 }
 
 static void openBrowser(const std::string& url) {
-    const pid_t pid = fork();
-    if (pid != 0)
+    if (const pid_t pid = fork(); pid != 0)
         return;
 
     execlp("xdg-open", "xdg-open", url.c_str(), static_cast<char*>(nullptr));
@@ -388,7 +385,6 @@ void liveserver::Server::handleClient(int client_fd) {
             }
 
             int bytes_read = recv(client_fd, buffer.data(), buffer.size(), 0);
-
             if (bytes_read < 0) {
                 if (errno == EAGAIN || errno == EWOULDBLOCK)
                 {

@@ -4,21 +4,15 @@
 //
 
 #include "Response.h"
+#include "Request.h"
+#include "Helpers.h"
+
 #include <ranges>
 #include <string>
 #include <fstream>
 #include <iostream>
 #include <cctype>
-
-#include "Request.h"
-
-#include <arpa/inet.h>
-#include <netinet/in.h>
-#include <netinet/tcp.h>
 #include <sys/socket.h>
-#include <unistd.h>
-
-#include "Helpers.h"
 
 namespace HeaderHelpers
 {
@@ -322,7 +316,6 @@ void liveserver::Response::setCookie(
         cookie << "; Path=" << opts.path;
     }
 
-
     if (opts.expires) {
         std::tm gm{};
 
@@ -332,7 +325,6 @@ void liveserver::Response::setCookie(
         date << std::put_time(&gm, "%a, %d %b %Y %H:%M:%S GMT");
         cookie << "; Expires=" << date.str();
     }
-
 
     if (opts.maxAge >= 0) cookie << "; Max-Age=" << opts.maxAge;
     if (opts.secure) cookie << "; Secure";
